@@ -3,6 +3,7 @@
 # Builds out/ubuntu-touch-24.04-sm-p350-userdata.simg directly on an Ubuntu PC
 # (e.g. HP Victus) using the prebuilt mainline 6.12.1 modules and SM-P350 overlay.
 set -euo pipefail
+export LC_ALL=C LANG=C
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "Please run with sudo: sudo $0" >&2
@@ -206,13 +207,18 @@ LOOP_DST=""
 
 echo "[repack] Checking and compacting ext4..."
 e2fsck -fy "${EXT4}" || true
-MIN_BLOCKS=$(resize2fs -P "${EXT4}" 2>/dev/null | awk '/minimum size/{print $NF}')
-MIN_MB=$(( (MIN_BLOCKS * 4096) / (1024 * 1024) + 1 ))
-TARGET_MB=$(( MIN_MB + 512 ))
-if [ "${TARGET_MB}" -lt 7168 ]; then
-    resize2fs "${EXT4}" "${TARGET_MB}M"
-    truncate -s "${TARGET_MB}M" "${EXT4}"
-    e2fsck -fy "${EXT4}" || true
+MIN_BLOCKS=$(LC_ALL=C resize2fs -P "${EXT4}" 2>/dev/null | grep -oE '[0-9]+$' | tail -n1 || true)
+if [ -n "${MIN_BLOCKS:-}" ] && [ "${MIN_BLOCKS}" -gt 100000 ]; then
+    MIN_MB=$(( (MIN_BLOCKS * 4096) / (1024 * 1024) + 1 ))
+    TARGET_MB=$(( MIN_MB + 512 ))
+    if [ "${TARGET_MB}" -lt 7168 ]; then
+        echo "[repack] Shrinking ext4 from 7168 MiB -> ${TARGET_MB} MiB (min ${MIN_MB} MiB + 512 MiB free)..."
+        resize2fs "${EXT4}" "${TARGET_MB}M"
+        truncate -s "${TARGET_MB}M" "${EXT4}"
+        e2fsck -fy "${EXT4}" || true
+    fi
+else
+    echo "[repack] Skipping shrink (could not parse resize2fs -P); keeping 7168 MiB ext4 (img2simg omits empty blocks)."
 fi
 
 echo "=== [4/4] Converting ext4 -> Android sparse image (img2simg) ==="

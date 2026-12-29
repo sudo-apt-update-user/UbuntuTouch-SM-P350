@@ -214,14 +214,16 @@ LOOP_DST=""
 
 echo "[repack] Checking and compacting ext4 image (used + 512 MiB headroom)..."
 e2fsck -fy "$EXT4" || true
-MIN_BLOCKS=$(resize2fs -P "$EXT4" 2>/dev/null | awk '/minimum size/{print $NF}')
-MIN_MB=$(( (MIN_BLOCKS * 4096) / (1024 * 1024) + 1 ))
-TARGET_MB=$(( MIN_MB + 512 ))
-if [ "$TARGET_MB" -lt 7168 ]; then
-    echo "[repack] Shrinking ext4 from 7168 MiB -> ${TARGET_MB} MiB (min ${MIN_MB} MiB + 512 MiB free)..."
-    resize2fs "$EXT4" "${TARGET_MB}M"
-    truncate -s "${TARGET_MB}M" "$EXT4"
-    e2fsck -fy "$EXT4" || true
+MIN_BLOCKS=$(LC_ALL=C resize2fs -P "$EXT4" 2>/dev/null | grep -oE '[0-9]+$' | tail -n1 || true)
+if [ -n "${MIN_BLOCKS:-}" ] && [ "${MIN_BLOCKS}" -gt 100000 ]; then
+    MIN_MB=$(( (MIN_BLOCKS * 4096) / (1024 * 1024) + 1 ))
+    TARGET_MB=$(( MIN_MB + 512 ))
+    if [ "$TARGET_MB" -lt 7168 ]; then
+        echo "[repack] Shrinking ext4 from 7168 MiB -> ${TARGET_MB} MiB (min ${MIN_MB} MiB + 512 MiB free)..."
+        resize2fs "$EXT4" "${TARGET_MB}M"
+        truncate -s "${TARGET_MB}M" "$EXT4"
+        e2fsck -fy "$EXT4" || true
+    fi
 fi
 
 chown "${HOST_UID}:${HOST_GID}" "$EXT4"
