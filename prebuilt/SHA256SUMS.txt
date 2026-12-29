@@ -1,1 +1,2 @@
 40d415301e47b6621a3f2c2766124effcdb3b662f902d042078c2dacff3c6bf3  boot-bringup-sm-p350.img
+a7fb8ea43437e867b9880fe5b18d1c03ef194debed47f19918cef8fb6b80c785  modules-6.12.1-sm-p350.tar.gz

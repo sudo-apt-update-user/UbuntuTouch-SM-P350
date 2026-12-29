@@ -17,19 +17,22 @@ Native 64-bit (`arm64`) **Mainline Linux 6.12.1 + Ubuntu Touch 24.04-2.x LTS (Lo
 - **USB Gadget Networking Verified Live:** ConfigFS RNDIS `usb0 = 172.16.42.1/24`
 - **Bootloader:** `lk2nd` kept in `recovery`; stock Android `boot` stays untouched during testing (`fastboot boot`)
 
-## Flash & Boot (Ubuntu Host PC)
+## Flash & Boot (Ubuntu Host PC — No Docker / No Kernel Compile Needed)
 
-Download the latest release (`ubuntu-touch-24.04-sm-p350-userdata.simg.xz` and `boot-bringup-sm-p350.img`) from **GitHub Releases**, boot the tablet into **`lk2nd` Fastboot**, and run:
+Clone the repository on your Ubuntu PC, build the sparse `userdata` image natively (~4–5 min using the prebuilt mainline `6.12.1` kernel & modules), put the tablet into **`lk2nd` Fastboot**, and flash:
 
 ```bash
-# 1. Decompress the sparse ext4 userdata image (~784 MB -> ~3.0 GB)
-xz -d ubuntu-touch-24.04-sm-p350-userdata.simg.xz
+git clone https://github.com/sudo-apt-update-user/UbuntuTouch-SM-P350.git
+cd UbuntuTouch-SM-P350
+
+# 1. Build out/ubuntu-touch-24.04-sm-p350-userdata.simg natively on Ubuntu
+sudo ./scripts/build_rootfs_local_ubuntu.sh
 
 # 2. Flash Ubuntu Touch 24.04-2.x Mainline rootfs to userdata (mmcblk0p28)
-sudo fastboot flash userdata ubuntu-touch-24.04-sm-p350-userdata.simg
+sudo fastboot flash userdata out/ubuntu-touch-24.04-sm-p350-userdata.simg
 
 # 3. Boot Mainline Linux 6.12.1 safely without touching Android boot partition
-sudo fastboot boot boot-bringup-sm-p350.img
+sudo fastboot boot prebuilt/boot-bringup-sm-p350.img
 ```
 
 On first boot:

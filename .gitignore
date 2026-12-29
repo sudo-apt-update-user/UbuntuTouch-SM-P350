@@ -29,3 +29,4 @@ dumps/
 *.b2*
 *.bin
 !prebuilt/*.img
+!prebuilt/*.tar.gz
