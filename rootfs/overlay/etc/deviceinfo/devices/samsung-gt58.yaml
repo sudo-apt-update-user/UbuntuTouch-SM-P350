@@ -1,0 +1,20 @@
+samsung-gt58:
+  Names:
+    - "Samsung Galaxy Tab A 8.0 (2015)"
+    - "Samsung Galaxy Tab A 8.0 with S Pen (2015)"
+    - "samsung,gt58"
+    - "samsung,gt5note8wifi"
+  PrettyName: Samsung Galaxy Tab A 8.0 (SM-P350)
+  DeviceType: tablet
+  GridUnit: 10
+  SupportedOrientations:
+    - Portrait
+    - InvertedPortrait
+    - Landscape
+    - InvertedLandscape
+  PrimaryOrientation: Portrait
+  PortraitOrientation: Portrait
+  InvertedPortraitOrientation: InvertedPortrait
+  LandscapeOrientation: Landscape
+  InvertedLandscapeOrientation: InvertedLandscape
+  WebkitDpr: 1

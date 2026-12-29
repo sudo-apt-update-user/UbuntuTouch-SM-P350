@@ -2,6 +2,8 @@
 out/
 work/
 linux/
+__pycache__/
+*.pyc
 *.o
 *.ko
 *.a

@@ -35,5 +35,12 @@ done
 if [ -d /sys/class/net/usb0 ]; then
     ip link set usb0 up || true
     ip addr replace 172.16.42.1/24 dev usb0 || true
+    if command -v dnsmasq >/dev/null 2>&1; then
+        pkill -f "dnsmasq.*sm-p350-usb0" 2>/dev/null || true
+        dnsmasq --conf-file=/dev/null --pid-file=/run/sm-p350-usb0-dnsmasq.pid \
+            --interface=usb0 --bind-interfaces --port=0 \
+            --dhcp-range=172.16.42.2,172.16.42.10,255.255.255.0,12h \
+            --dhcp-option=3 --dhcp-option=6 --dhcp-leasefile=/run/sm-p350-usb0.leases 2>/dev/null || true
+    fi
 fi
 exit 0

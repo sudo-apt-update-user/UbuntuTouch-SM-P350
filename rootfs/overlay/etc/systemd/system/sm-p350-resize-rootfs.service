@@ -1,0 +1,13 @@
+[Unit]
+Description=Expand Ubuntu Touch ext4 rootfs to full SM-P350 userdata partition
+DefaultDependencies=no
+After=local-fs.target
+ConditionPathExists=!/var/lib/sm-p350-rootfs-resized
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'DEV=$(findmnt -n -o SOURCE / 2>/dev/null || echo /dev/mmcblk0p28); [ -b "$DEV" ] && /sbin/resize2fs "$DEV" && touch /var/lib/sm-p350-rootfs-resized'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
