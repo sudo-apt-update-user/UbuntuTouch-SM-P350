@@ -1,0 +1,12 @@
+[Unit]
+Description=SM-P350 USB RNDIS Gadget Networking (172.16.42.1)
+After=local-fs.target systemd-udev-settle.service
+Before=ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sm-p350-usb-net.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

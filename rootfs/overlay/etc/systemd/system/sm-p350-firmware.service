@@ -1,0 +1,13 @@
+[Unit]
+Description=Extract SM-P350 Qualcomm firmware from local eMMC partition
+DefaultDependencies=no
+After=local-fs.target
+Before=NetworkManager.service bluetooth.service sound.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sm-p350-extract-firmware.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

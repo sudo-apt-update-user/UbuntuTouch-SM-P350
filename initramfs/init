@@ -1,0 +1,211 @@
+#!/bin/busybox sh
+# Dual-mode Mainline Linux ARM64 initramfs for Samsung Galaxy Tab A 8.0 S Pen (SM-P350)
+# - If userdata (mmcblk0p28) contains an ext4 Linux/Ubuntu Touch rootfs (/sbin/init),
+#   switches root into it cleanly (unless "ut_rescue" is on kernel cmdline).
+# - Otherwise launches an on-screen hardware bring-up dashboard + USB RNDIS networking
+#   (172.16.42.1, DHCP + telnetd on port 23) for live inspection from Linux Mint.
+
+export PATH=/sbin:/usr/sbin:/bin:/usr/bin
+
+/bin/busybox mkdir -p /proc /sys /dev /run /tmp /newroot /mnt/fw /var/lib/misc
+/bin/busybox --install -s /bin
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t configfs none /sys/kernel/config 2>/dev/null || true
+
+# Quiet noisy kernel messages after initial probe so our dashboard stays clean
+echo "4 4 1 7" > /proc/sys/kernel/printk 2>/dev/null || true
+
+setup_usb_rndis() {
+    G=/sys/kernel/config/usb_gadget/g1
+    [ -d "$G" ] && return 0
+
+    UDC=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        UDC=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+        [ -n "$UDC" ] && break
+        sleep 0.2
+    done
+    [ -z "$UDC" ] && return 1
+
+    mkdir -p "$G" || return 1
+    echo 0x18d1 > "$G/idVendor"
+    echo 0xd001 > "$G/idProduct"
+    echo 0x0100 > "$G/bcdDevice"
+    echo 0x0200 > "$G/bcdUSB"
+
+    mkdir -p "$G/strings/0x409"
+    echo "SM-P350-Mainline" > "$G/strings/0x409/serialnumber"
+    echo "Samsung-Mainline" > "$G/strings/0x409/manufacturer"
+    echo "Galaxy Tab A 8.0 S-Pen (Ubuntu Touch)" > "$G/strings/0x409/product"
+
+    mkdir -p "$G/configs/c.1/strings/0x409"
+    echo "RNDIS" > "$G/configs/c.1/strings/0x409/configuration"
+    echo 500 > "$G/configs/c.1/MaxPower"
+
+    mkdir -p "$G/functions/rndis.usb0"
+    echo "02:50:35:00:00:01" > "$G/functions/rndis.usb0/dev_addr"
+    echo "02:50:35:00:00:02" > "$G/functions/rndis.usb0/host_addr"
+    ln -s "$G/functions/rndis.usb0" "$G/configs/c.1/"
+
+    echo "$UDC" > "$G/UDC" 2>/dev/null || return 1
+
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -d /sys/class/net/usb0 ] && break
+        sleep 0.2
+    done
+
+    if [ -d /sys/class/net/usb0 ]; then
+        ip link set usb0 up 2>/dev/null || ifconfig usb0 up
+        ip addr add 172.16.42.1/24 dev usb0 2>/dev/null || ifconfig usb0 172.16.42.1 netmask 255.255.255.0 up
+        cat > /etc/udhcpd.conf <<'EOF'
+interface usb0
+start 172.16.42.2
+end 172.16.42.10
+option subnet 255.255.255.0
+option lease 86400
+lease_file /var/lib/misc/udhcpd.leases
+EOF
+        touch /var/lib/misc/udhcpd.leases
+        udhcpd /etc/udhcpd.conf 2>/dev/null || true
+        telnetd -b 172.16.42.1 -p 23 -l /bin/sh 2>/dev/null || true
+        return 0
+    fi
+    return 1
+}
+
+find_part_by_name() {
+    target="$1"
+    for ue in /sys/block/mmcblk0/mmcblk0p*/uevent; do
+        [ -f "$ue" ] || continue
+        pname=$(grep '^PARTNAME=' "$ue" | cut -d= -f2)
+        if [ "$pname" = "$target" ]; then
+            dev=$(grep '^DEVNAME=' "$ue" | cut -d= -f2)
+            echo "/dev/$dev"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Wait briefly for eMMC (mmcblk0) to settle
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    [ -b /dev/mmcblk0 ] && break
+    sleep 0.2
+done
+
+RESCUE=0
+grep -q "ut_rescue" /proc/cmdline && RESCUE=1
+
+# Attempt automatic boot into Ubuntu Touch ext4 rootfs on userdata
+if [ "$RESCUE" = "0" ]; then
+    ROOTDEV=$(find_part_by_name userdata)
+    [ -z "$ROOTDEV" ] && [ -b /dev/mmcblk0p28 ] && ROOTDEV=/dev/mmcblk0p28
+    if [ -n "$ROOTDEV" ] && [ -b "$ROOTDEV" ]; then
+        if mount -t ext4 -o rw,noatime "$ROOTDEV" /newroot 2>/dev/null; then
+            INIT_BIN=""
+            [ -x /newroot/sbin/init ] && INIT_BIN=/sbin/init
+            [ -z "$INIT_BIN" ] && [ -x /newroot/lib/systemd/systemd ] && INIT_BIN=/lib/systemd/systemd
+            if [ -n "$INIT_BIN" ]; then
+                # Mount eMMC firmware partition read-only inside rootfs if available
+                FWDEV=$(find_part_by_name apnhlos)
+                [ -z "$FWDEV" ] && FWDEV=$(find_part_by_name modem)
+                if [ -n "$FWDEV" ] && [ -b "$FWDEV" ]; then
+                    mkdir -p /newroot/mnt/firmware
+                    mount -t vfat -o ro "$FWDEV" /newroot/mnt/firmware 2>/dev/null || true
+                fi
+                umount /sys/kernel/config 2>/dev/null || true
+                mount --move /dev /newroot/dev 2>/dev/null || true
+                mount --move /proc /newroot/proc 2>/dev/null || true
+                mount --move /sys /newroot/sys 2>/dev/null || true
+                mount --move /run /newroot/run 2>/dev/null || true
+                exec switch_root /newroot "$INIT_BIN"
+            fi
+            umount /newroot 2>/dev/null || true
+        fi
+    fi
+fi
+
+# --- Stage 1 Bring-Up / Rescue Dashboard ---
+setup_usb_rndis
+USB_OK=$?
+
+# Redirect output to framebuffer console if present
+exec </dev/console >/dev/tty0 2>&1 || true
+
+# Clear screen & print crisp status report
+printf '\033[2J\033[H'
+echo "============================================"
+echo "  UBUNTU TOUCH SM-P350 MAINLINE BRING-UP"
+echo "============================================"
+echo "Kernel : $(uname -r) ($(uname -m))"
+echo "CPUs   : $(grep -c '^processor' /proc/cpuinfo) cores | RAM: $(awk '/MemTotal/{printf "%d MB", $2/1024}' /proc/meminfo)"
+echo "Model  : $(tr -d '\0' < /proc/device-tree/model 2>/dev/null)"
+echo "--------------------------------------------"
+
+# DRM / Display
+echo "[DISPLAY / GPU]"
+for c in /sys/class/drm/card*-*; do
+    [ -e "$c/status" ] || continue
+    st=$(cat "$c/status" 2>/dev/null)
+    md=$(head -n1 "$c/modes" 2>/dev/null)
+    echo "  $(basename "$c"): $st $md"
+done
+dmesg | grep -iE "adreno|msm.*drm|s6d7aa0|simpledrm" | tail -n 3 | sed 's/^/  /'
+
+# Input devices (Touchscreen, buttons, hall, S Pen!)
+echo "[INPUT DEVICES]"
+for ev in /sys/class/input/event*; do
+    [ -f "$ev/device/name" ] || continue
+    echo "  $(basename "$ev"): $(cat "$ev/device/name")"
+done
+
+# Battery
+echo "[BATTERY]"
+for ps in /sys/class/power_supply/*; do
+    [ -d "$ps" ] || continue
+    cap=$(cat "$ps/capacity" 2>/dev/null || echo "?")
+    st=$(cat "$ps/status" 2>/dev/null || echo "?")
+    uv=$(cat "$ps/voltage_now" 2>/dev/null || echo "0")
+    echo "  $(basename "$ps"): ${cap}% (${st}, ${uv} uV)"
+done
+
+# eMMC + Firmware partition check
+echo "[STORAGE / FIRMWARE]"
+for p in apnhlos modem cache system userdata; do
+    d=$(find_part_by_name "$p")
+    [ -n "$d" ] && echo "  $p -> $d"
+done
+FWDEV=$(find_part_by_name apnhlos)
+[ -z "$FWDEV" ] && FWDEV=$(find_part_by_name modem)
+if [ -n "$FWDEV" ] && mount -t vfat -o ro "$FWDEV" /mnt/fw 2>/dev/null; then
+    FWC=$(find /mnt/fw -type f 2>/dev/null | wc -l)
+    echo "  FW mounted ($FWDEV): $FWC files"
+    find /mnt/fw -maxdepth 3 -name "*wcnss*" -o -name "*a300*" -o -name "*venus*" -o -name "*mba*" 2>/dev/null | head -n 5 | sed 's/^/    /'
+fi
+
+# I2C devices (check touchscreen 0x20 + look for Wacom S Pen!)
+echo "[I2C DEVICES]"
+for dev in /sys/bus/i2c/devices/*-*; do
+    [ -f "$dev/name" ] || continue
+    echo "  $(basename "$dev"): $(cat "$dev/name")"
+done
+
+echo "--------------------------------------------"
+if [ "$USB_OK" = "0" ]; then
+    echo "USB NET : READY -> usb0 = 172.16.42.1"
+    echo "PC CMD  : telnet 172.16.42.1"
+else
+    echo "USB NET : UDC=$(ls /sys/class/udc 2>/dev/null || echo none) (failed)"
+fi
+echo "============================================"
+
+# Launch interactive shell on console while telnetd serves USB
+while true; do
+    /bin/sh
+    sleep 1
+done

@@ -1,0 +1,4 @@
+# 1 GB compressed LZ4 ZRAM swap on 2 GB RAM SM-P350
+ALGO=lz4
+PERCENT=50
+PRIORITY=100
