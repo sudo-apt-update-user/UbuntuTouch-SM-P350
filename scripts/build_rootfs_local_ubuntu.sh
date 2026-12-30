@@ -145,6 +145,7 @@ echo "[repack] Applying SM-P350 tablet overlay, deviceinfo, firmware extractor &
 rm -f "${DST}/etc/ubuntu-touch-session.d/android.conf" \
       "${DST}/etc/ubuntu-touch-session.d/"*pdk*.conf \
       "${DST}/etc/ubuntu-touch-session.d/"*vm*.conf \
+      "${DST}/etc/profile.d/ubuntu-touch-pdk.sh" \
       "${DST}/etc/systemd/system/multi-user.target.wants/ubports-pdk-mount.service" \
       "${DST}/etc/systemd/system/local-fs.target.wants/ubports-pdk-mount.service"
 
