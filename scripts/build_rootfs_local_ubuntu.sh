@@ -149,11 +149,19 @@ rm -f "${DST}/etc/ubuntu-touch-session.d/android.conf" \
       "${DST}/etc/systemd/system/local-fs.target.wants/ubports-pdk-mount.service"
 
 mkdir -p "${DST}/etc/NetworkManager/conf.d" "${DST}/etc/ubuntu-touch-session.d" \
-         "${DST}/etc/deviceinfo/devices" "${DST}/etc/modules-load.d" \
+         "${DST}/etc/deviceinfo/devices" "${DST}/etc/modules-load.d" "${DST}/etc/modprobe.d" \
+         "${DST}/etc/profile.d" "${DST}/etc/environment.d" \
+         "${DST}/etc/systemd/system.conf.d" "${DST}/etc/systemd/user.conf.d" \
          "${DST}/etc/systemd/system/multi-user.target.wants" \
          "${DST}/etc/ssh/sshd_config.d" "${DST}/usr/local/sbin" "${DST}/etc/default"
 
 cp -a "${ROOT_DIR}/rootfs/overlay/etc/deviceinfo/devices/samsung-gt58.yaml" "${DST}/etc/deviceinfo/devices/samsung-gt58.yaml"
+cp -a "${ROOT_DIR}/rootfs/overlay/etc/profile.d/90-hybris-tls.sh" "${DST}/etc/profile.d/90-hybris-tls.sh"
+cp -a "${ROOT_DIR}/rootfs/overlay/etc/environment.d/90-hybris-tls.conf" "${DST}/etc/environment.d/90-hybris-tls.conf"
+cp -a "${ROOT_DIR}/rootfs/overlay/etc/systemd/system.conf.d/90-hybris-tls.conf" "${DST}/etc/systemd/system.conf.d/90-hybris-tls.conf"
+cp -a "${ROOT_DIR}/rootfs/overlay/etc/systemd/user.conf.d/90-hybris-tls.conf" "${DST}/etc/systemd/user.conf.d/90-hybris-tls.conf"
+cp -a "${ROOT_DIR}/rootfs/overlay/etc/modprobe.d/sm-p350-audio-mute.conf" "${DST}/etc/modprobe.d/sm-p350-audio-mute.conf"
+grep -q "GLIBC_TUNABLES" "${DST}/etc/environment" 2>/dev/null || echo 'GLIBC_TUNABLES=glibc.rtld.optional_static_tls=16384' >> "${DST}/etc/environment"
 cp -a "${ROOT_DIR}/rootfs/overlay/etc/fstab" "${DST}/etc/fstab"
 cp -a "${ROOT_DIR}/rootfs/overlay/etc/hostname" "${DST}/etc/hostname"
 cp -a "${ROOT_DIR}/rootfs/overlay/etc/hosts" "${DST}/etc/hosts"
